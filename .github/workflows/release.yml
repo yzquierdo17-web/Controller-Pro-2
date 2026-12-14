@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+env:
+  VCPKG_TAG: '2026.10.16'
+
+jobs:
+  build-and-release:
+    name: Build and Release (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: lukka/get-cmake@latest
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up vcpkg
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'vcpkg'
+          git clone --quiet --branch $env:VCPKG_TAG https://github.com/microsoft/vcpkg $root
+          & "$root\bootstrap-vcpkg.bat" -disableMetrics
+          $cache = Join-Path $env:RUNNER_TEMP 'vcpkg-cache'
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" >> $env:GITHUB_ENV
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-${{ env.VCPKG_TAG }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ env.VCPKG_TAG }}-
+
+      - name: Configure
+        run: cmake --preset windows-x64
+
+      - name: Build
+        run: cmake --build --preset windows-x64-release
+
+      - name: Test
+        run: ctest --preset windows-x64-tests
+
+      - name: Package release
+        shell: pwsh
+        run: |
+          $name = "ControllerPro-${{ github.ref_name }}-windows-x64"
+          New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
+          Copy-Item build/ControllerPro.exe "dist/$name/"
+          Get-ChildItem build -Filter *.dll | Copy-Item -Destination "dist/$name/"
+          Copy-Item -Recurse config, profiles, scripts "dist/$name/"
+          Copy-Item README.md "dist/$name/"
+          Compress-Archive -Path "dist/$name" -DestinationPath "$name.zip"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ControllerPro-${{ github.ref_name }}-windows-x64.zip
+          generate_release_notes: true

@@ -1,0 +1,19 @@
+{
+  "name": "controllerpro",
+  "version-string": "0.2.0",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "dependencies": [
+    "sdl2",
+    "lua",
+    "sol2",
+    "nlohmann-json",
+    "catch2",
+    {
+      "name": "imgui",
+      "features": ["win32-binding", "dx11-binding"]
+    }
+  ],
+  "overrides": [
+    { "name": "lua", "version": "5.4.8" }
+  ]
+}
